@@ -283,8 +283,8 @@ end
 ---@type ScoreboardData?
 local board
 lib.ui.register({
-    modeHud = function(title, status, hint)
-        send('modeHud', title and { title = title, status = status, hint = hint } or false)
+    modeHud = function(title, status, hint, balance)
+        send('modeHud', title and { title = title, status = status, hint = hint, balance = balance } or false)
     end,
     worldHints = function(items)
         send('worldHints', #items > 0 and items or false)

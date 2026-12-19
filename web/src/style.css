@@ -382,6 +382,16 @@ header small {
   gap: 0;
   font-size: 1.65rem;
 }
+.standings.waves > div {
+  grid-template-columns: 9% minmax(0, 1fr) 12% 9rem 24%;
+}
+.standings.waves > div > :nth-child(4) {
+  text-align: center;
+}
+.standings.waves strong {
+  font: 600 1.68rem var(--mono);
+  color: #a1bbff;
+}
 .standings > .labels {
   font: 550 1.24rem Schibsted, sans-serif;
   text-transform: uppercase;
@@ -475,16 +485,17 @@ header small {
   letter-spacing: .04em;
 }
 aside {
-  paint-order: stroke fill;
-  -webkit-text-stroke: .29rem #111;
-  text-shadow: 0 .2rem .1rem #000;
+  text-shadow:
+    0 -.16rem #111, .11rem -.11rem #111, .16rem 0 #111, .11rem .11rem #111,
+    0 .16rem #111, -.11rem .11rem #111, -.16rem 0 #111, -.11rem -.11rem #111,
+    0 .22rem .1rem #000;
+  word-spacing: .1em;
   font-weight: 850;
   letter-spacing: -.035em;
   top: 4.1%;
   right: 3.5%;
   color: #8cda92;
   font-size: 3.65rem;
-  -webkit-text-stroke-width: .43rem;
   transform-origin: right;
   transform: scaleX(.85);
 }

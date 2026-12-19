@@ -1,9 +1,9 @@
 <script lang="ts">
   type Row = {label:string,value?:string,adjust?:boolean,submenu?:boolean}
-  type Board = {title:string,rows:{serverId:number,name:string,text:string,level?:number}[],page:number,pages:number,total:number}
+  type Board = {title:string,rows:{serverId:number,name:string,text:string,level?:number,maxWave?:number}[],page:number,pages:number,total:number}
   type Bar = {role?:"time"|"round"|"team",title:string,value:string,color?:string}
   type Notice = {title:string,sub?:string,kind:string,duration:number,detail?:string,color?:string}
-  let modeHud = $state.raw<{title:string,status:string,hint?:string}|null>(null)
+  let modeHud = $state.raw<{title:string,status?:string,hint?:string,balance?:string}|null>(null)
   let worldHints = $state.raw<{id:string,kind:string,x:number,y:number}[]>([])
   let menu = $state.raw<{title:string,rows:Row[],selected:number,offset?:number,total?:number}|null>(null)
   let board = $state.raw<{data:Board,me:number,docked?:boolean}|null>(null)
@@ -76,7 +76,7 @@
   {/each}
   <section class="survival" class:lower={rank?.level!=null}>
     <strong>{clean(modeHud.title)}</strong>
-    <small>{clean(modeHud.status)}</small>
+    {#if modeHud.status}<small>{clean(modeHud.status)}</small>{/if}
   </section>
   {#if modeHud.hint && !progress}<div class="survival-hint">{clean(modeHud.hint)}</div>{/if}
 {/if}
@@ -95,13 +95,16 @@
   </section>
 {:else if board && !notice}
   {@const table=board.data}
+  {@const waves=table.rows.some(row=>row.maxWave!=null)}
   <section class="board" class:docked={board.docked}>
     <header><i></i><strong>{clean(table.title)}</strong><small>{table.total} {table.total === 1 ? 'player' : 'players'}</small></header>
-    <div class="standings">
-      <div class="labels"><div>ID</div><div>Player</div><div>Level</div><div>Stats</div></div>
+    <div class="standings" class:waves>
+      <div class="labels"><div>ID</div><div>Player</div><div>Level</div>{#if waves}<div>Max wave</div>{/if}<div>{waves ? 'Kills' : 'Stats'}</div></div>
       {#each table.rows as row}
         <div class="row" class:active={board.me===row.serverId}>
-          <small>{row.serverId}</small><span>{row.name}</span><small>{row.level??'–'}</small><em>{clean(row.text)}</em>
+          <small>{row.serverId}</small><span>{row.name}</span><small>{row.level??'–'}</small>
+          {#if waves}<strong>{row.maxWave || '–'}</strong>{/if}
+          <em>{clean(row.text)}</em>
         </div>
       {/each}
     </div>
@@ -123,7 +126,11 @@
       <div>{rank.level+1}</div>
     </div>
   {/if}
-  {#if rank.money!=null}<aside>${rank.money.toLocaleString('en-US')}</aside>{/if}
+{/if}
+{#if modeHud?.balance}
+  <aside>{clean(modeHud.balance)}</aside>
+{:else if rank?.money!=null}
+  <aside>${rank.money.toLocaleString('en-US')}</aside>
 {/if}
 {#if notice}
   {#key notice}
