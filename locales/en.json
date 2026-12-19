@@ -1,8 +1,6 @@
 {
-    "gamemodes": {
-        "team_assigned": "You are on %s."
-    },
     "ui": {
+        "scale": "UI scale",
         "wasted": "WASTED",
         "killed_by": "Killed by %s",
         "draw": "DRAW",

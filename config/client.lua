@@ -4,8 +4,8 @@ return {
         textScale = 0.35,
         textFont = 4,
         hitColors = {
-            armor = { r = 133, g = 5, b = 237, a = 255 },
-            health = { r = 222, g = 37, b = 232, a = 255 },
+            armor = { r = 58, g = 99, b = 236, a = 255 },
+            health = { r = 116, g = 154, b = 250, a = 255 },
         },
     },
 }

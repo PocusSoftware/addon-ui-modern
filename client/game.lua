@@ -142,7 +142,7 @@ lib.onCache('game', function(payload, previous)
     local team = payload.team and payload.teams and payload.teams[payload.team]
     if team and payload.team ~= (previous and previous.team) then
         sounds.play('team')
-        hud.midsized(team.label:upper(), lib.locale('gamemodes.team_assigned', team.label), team.colour or shared.HUD_COLOURS.freemode, TEAM_DURATION)
+        hud.midsized(team.label:upper(), '', team.colour or shared.HUD_COLOURS.freemode, TEAM_DURATION)
     end
 end)
 

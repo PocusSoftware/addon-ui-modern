@@ -1,10 +1,12 @@
 <script lang="ts">
-  type Row = {label:string,value?:string,adjust?:boolean}
+  type Row = {label:string,value?:string,adjust?:boolean,submenu?:boolean}
   type Board = {title:string,rows:{serverId:number,name:string,text:string,level?:number}[],page:number,pages:number,total:number}
   type Bar = {role?:"time"|"round"|"team",title:string,value:string,color?:string}
   type Notice = {title:string,sub?:string,kind:string,duration:number,detail?:string,color?:string}
+  let modeHud = $state.raw<{title:string,status:string,hint?:string}|null>(null)
+  let worldHints = $state.raw<{id:string,kind:string,x:number,y:number}[]>([])
   let menu = $state.raw<{title:string,rows:Row[],selected:number,offset?:number,total?:number}|null>(null)
-  let board = $state.raw<{data:Board,me:number,countdown?:string}|null>(null)
+  let board = $state.raw<{data:Board,me:number,docked?:boolean}|null>(null)
   let rank = $state.raw<{level?:number,percent:number,xp?:number,nextXp?:number,money?:number}|null>(null)
   let bars = $state.raw<Bar[]>([])
   let keys = $state.raw<Row[]>([])
@@ -41,6 +43,8 @@
   function clean(s:string=''){return String(s).replace(/~n~/g,' ').replace(/~INPUT_([A-Z_]+)~/g,'[$1]').replace(/~[a-zA-Z0-9_]+~/g,'')}
   export function receive({action,data:d}:{action:string,data:any}){
     switch(action){
+      case 'modeHud': modeHud=d||null; break
+      case 'worldHints': worldHints=Array.isArray(d)?d:[]; break
       case 'menu': menu=d||null; break
       case 'board': board=d||null; break
       case 'rank': rank=d||null; expire(action,d?.duration,()=>rank=null); break
@@ -54,6 +58,28 @@
   }
 </script>
 
+{#if !board && !notice && modeHud}
+  {#each worldHints as marker (marker.id)}
+    <div class={'world-hint '+marker.kind} style:transform={'translate('+marker.x/100+'vw,'+marker.y/100+'vh) translate(-50%,-100%)'}>
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        {#if marker.kind==='armor'}
+          <path d="M12 2 21 6v6q0 6-9 10Q3 18 3 12V6z"/>
+        {:else if marker.kind==='ammo'}
+          <path d="M3 9 5.5 4 8 9v9H3zm7 0 2.5-5L15 9v9h-5zm7 0 2.5-5L22 9v9h-5zM3 19h19v2H3z"/>
+        {:else if marker.kind==='revive'}
+          <path d="m12 2 10 10-3 3-5-5v12h-4V10l-5 5-3-3z"/>
+        {:else}
+          <path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>
+        {/if}
+      </svg>
+    </div>
+  {/each}
+  <section class="survival" class:lower={rank?.level!=null}>
+    <strong>{clean(modeHud.title)}</strong>
+    <small>{clean(modeHud.status)}</small>
+  </section>
+  {#if modeHud.hint && !progress}<div class="survival-hint">{clean(modeHud.hint)}</div>{/if}
+{/if}
 {#if menu}
   <section class="panel menu">
     <header><i></i><strong>{clean(menu.title)}</strong><small>{menu.selected} / {menu.total ?? menu.rows.length}</small></header>
@@ -61,16 +87,16 @@
       <div class:active={j+(menu.offset ?? first)+1===menu.selected} class="row">
         <span>{clean(row.label)}</span>
         {#if row.adjust}<b>‹</b>{/if}
-        {#if row.value}<em>{clean(row.value)}</em>{:else if !row.adjust}<b>›</b>{/if}
-        {#if row.adjust}<b>›</b>{/if}
+        {#if row.value}<em>{clean(row.value)}</em>{/if}
+        {#if row.adjust || row.submenu}<b>›</b>{/if}
       </div>
     {/each}
     <footer><kbd>↑</kbd><kbd>↓</kbd> Navigate <kbd>↵</kbd> Select <kbd>⌫</kbd> Back</footer>
   </section>
-{:else if board}
+{:else if board && !notice}
   {@const table=board.data}
-  <section class="board">
-    <header><i></i><strong>{clean(table.title)}</strong><small>{table.total} players</small></header>
+  <section class="board" class:docked={board.docked}>
+    <header><i></i><strong>{clean(table.title)}</strong><small>{table.total} {table.total === 1 ? 'player' : 'players'}</small></header>
     <div class="standings">
       <div class="labels"><div>ID</div><div>Player</div><div>Level</div><div>Stats</div></div>
       {#each table.rows as row}
@@ -79,8 +105,8 @@
         </div>
       {/each}
     </div>
-    {#if table.pages>1 || board.countdown}
-      <footer><span>{board.countdown ? 'Starts in '+board.countdown : ''}</span>{#if table.pages>1}↑ ↓ &nbsp; {table.page} / {table.pages}{/if}</footer>
+    {#if table.pages>1}
+      <footer>↑ ↓ &nbsp; {table.page} / {table.pages}</footer>
     {/if}
   </section>
 {/if}
@@ -124,7 +150,7 @@
 {#snippet side(team:Bar)}
   <div class="side" class:right={team===sides[1]} style:--team={team.color||'var(--accent)'}><span>{clean(team.title)}</span><strong>{team.value}</strong></div>
 {/snippet}
-{#if !board && (clock || round || sides.length)}
+{#if !modeHud && !board && (clock || round || sides.length)}
   <section class="match" class:lower={rank?.level!=null}>
     {#if sides.length}{@render side(sides[0])}{/if}
     {#if clock || round}
@@ -137,10 +163,21 @@
   </section>
 {/if}
 <div class="corner">
-  {#each extra as bar}
-    <div class="bar" style:border-color={bar.color||'var(--accent)'}><small>{clean(bar.title)}</small><strong>{clean(bar.value)}</strong></div>
-  {/each}
-  {#if keys.length}<div class="keys">{#each keys as key}<kbd>{key.value}</kbd>{clean(key.label)}{/each}</div>{/if}
+  {#if extra.length}
+    <div class="stack">
+      {#each extra as bar}
+        <div class="bar" style:--tone={bar.color}>
+          <small>{clean(bar.title)}</small>
+          {#if bar.value}<strong>{clean(bar.value)}</strong>{/if}
+        </div>
+      {/each}
+    </div>
+  {/if}
+  {#if keys.length}
+    <div class="keys">
+      {#each keys as key}<div><kbd>{key.value}</kbd>{clean(key.label)}</div>{/each}
+    </div>
+  {/if}
 </div>
 {#if progress}
   {#key progress}<div class="progress">{clean(progress.title)}<div class="rail"><i style:animation-duration={progress.duration+'ms'}></i></div></div>{/key}

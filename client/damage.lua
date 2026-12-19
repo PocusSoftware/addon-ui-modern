@@ -19,6 +19,7 @@ local drawing = false
 ---@param now integer
 ---@return false?
 local function drawDamageTexts(now)
+    local scale = TEXT_SCALE * (tonumber(lib.cache.uiScale) or 1.0)
     local i = 1
     while i <= count do
         local entry = shown[i]
@@ -29,7 +30,7 @@ local function drawDamageTexts(now)
         else
             local coords, color = entry.coords, entry.color
             SetDrawOrigin(coords.x, coords.y, coords.z)
-            SetTextScale(TEXT_SCALE, TEXT_SCALE)
+            SetTextScale(scale, scale)
             SetTextFont(TEXT_FONT)
             SetTextColour(color.r, color.g, color.b, color.a)
             SetTextOutline()

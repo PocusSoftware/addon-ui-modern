@@ -1,5 +1,5 @@
 if not lib.ui.isSelected('modern') then
-    RegisterNUICallback('modernReady', function(_, reply) reply({}) end)
+    RegisterNUICallback('modernReady', function(_, reply) reply({ ready = true }) end)
     return
 end
 
@@ -47,14 +47,64 @@ local pending = {}
 ---@param data any
 local function send(action, data)
     local packet = { pocus = 'modern', action = action, data = data }
-    if ready then SendNUIMessage(packet) else pending[action] = packet end
+    if ready then
+        SendNUIMessage(packet)
+        return
+    end
+    pending[action] = packet
+    if action == 'menu' and data then
+        SendNUIMessage({ pocus = 'modern', action = 'probe' })
+    end
+end
+
+local SCALE_KEY <const> = 'ui_modern_scale'
+local scales <const> = { 70, 75, 80, 85, 90, 95, 100, 105, 110 }
+local savedScale = GetResourceKvpInt(SCALE_KEY)
+local scaleIndex = 4
+---@type string[]
+local labels = {}
+for i, percent in ipairs(scales) do
+    labels[i] = percent .. '%'
+    if savedScale == percent then scaleIndex = i end
+end
+
+lib.cache.set('uiScale', scales[scaleIndex] / 100)
+core.settings.define('uiScale', {
+    label = lib.locale('ui.scale'),
+    kind = 'choice',
+    choices = labels,
+    get = function() return scaleIndex end,
+    set = function(index)
+        if type(index) ~= 'number' or not scales[index] or index == scaleIndex then return end
+        scaleIndex = index
+        lib.cache.set('uiScale', scales[index] / 100)
+        SetResourceKvpInt(SCALE_KEY, scales[index])
+        send('scale', scales[index])
+    end,
+})
+
+local function flushPending()
+    ready = true
+    for _, packet in pairs(pending) do SendNUIMessage(packet) end
+    pending = {}
 end
 
 RegisterNUICallback('modernReady', function(_, reply)
-    ready = true
-    reply({})
-    for _, packet in pairs(pending) do SendNUIMessage(packet) end
-    pending = {}
+    reply({ ready = true, scale = scales[scaleIndex] })
+    flushPending()
+end)
+
+CreateThread(function()
+    for _ = 1, 10 do
+        if ready then return end
+        SendNUIMessage({ pocus = 'modern', action = 'probe' })
+        Wait(500)
+    end
+    if not ready then
+        Citizen.Trace('[ui_modern] NUI ready callback timed out, sending HUD updates directly\n')
+        pending.scale = { pocus = 'modern', action = 'scale', data = scales[scaleIndex] }
+        flushPending()
+    end
 end)
 
 ---@param kind string
@@ -89,21 +139,23 @@ end
 
 local lastPage, lastSelected, nextMenu = nil, 0, 0
 local VISIBLE_ROWS <const> = 12
----@type {title:string,total:integer,offset:integer,selected:integer,rows:{label:string,value?:string,adjust:boolean}[]}?
+---@type {title:string,total:integer,offset:integer,selected:integer,rows:{label:string,value?:string,adjust:boolean,submenu:boolean}[]}?
 local lastMenu
 ---@param options? MenuOptions
 ---@param selected? integer
-local function render(options, selected)
+---@param dirty? boolean
+local function render(options, selected, dirty)
     if not options or not selected then
         lastPage, lastMenu = nil, nil
         send('menu', false)
         return
     end
     local now = GetGameTimer()
-    if lastPage == options and lastSelected == selected and now < nextMenu then return end
+    if not dirty and lastPage == options and lastSelected == selected and now < nextMenu then return end
+    local previous = lastPage == options and lastMenu and lastMenu.offset or 0
     lastPage, lastSelected, nextMenu = options, selected, now + 80
     local total = #options.rows
-    local offset = math.max(0, math.min(selected - 7, total - VISIBLE_ROWS))
+    local offset = math.max(0, selected - VISIBLE_ROWS, math.min(previous, selected - 1, total - VISIBLE_ROWS))
     local state = lastMenu
     local changed = not state or state.title ~= options.title or state.selected ~= selected or state.total ~= total
     if not state or state.offset ~= offset or state.total ~= total then
@@ -115,9 +167,10 @@ local function render(options, selected)
         local row = options.rows[offset + i]
         local value = row.value and row.value()
         local adjust = row.change ~= nil
+        local submenu = row.submenu == true or (type(row.submenu) == 'function' and row.submenu() == true)
         local old = state.rows[i]
-        if not old or old.label ~= row.label or old.value ~= value or old.adjust ~= adjust then
-            state.rows[i] = { label = row.label, value = value, adjust = adjust }
+        if not old or old.label ~= row.label or old.value ~= value or old.adjust ~= adjust or old.submenu ~= submenu then
+            state.rows[i] = { label = row.label, value = value, adjust = adjust, submenu = submenu }
             changed = true
         end
     end
@@ -229,13 +282,18 @@ end
 
 ---@type ScoreboardData?
 local board
----@type string?
-local lastTime
 lib.ui.register({
-    scoreboard = function(data, time)
-        if board == data and time == lastTime then return end
-        board, lastTime = data, time
-        send('board', data and { data = data, countdown = time, me = lib.cache.serverId } or false)
+    modeHud = function(title, status, hint)
+        send('modeHud', title and { title = title, status = status, hint = hint } or false)
+    end,
+    worldHints = function(items)
+        send('worldHints', #items > 0 and items or false)
+    end,
+    scoreboard = function(data)
+        if board == data then return end
+        board = data
+        local game = lib.cache.game
+        send('board', data and { data = data, me = lib.cache.serverId, docked = game and game.mode == 'zombies' } or false)
     end,
     timerBar = timerBar,
     shard = function(title, text, duration) notice('shard', title, text, duration) end,
