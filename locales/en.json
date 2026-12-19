@@ -1,0 +1,17 @@
+{
+    "gamemodes": {
+        "team_assigned": "You are on %s."
+    },
+    "ui": {
+        "wasted": "WASTED",
+        "killed_by": "Killed by %s",
+        "draw": "DRAW",
+        "hud_starting": "STARTING IN",
+        "hud_queue": "IN QUEUE",
+        "queue_joined": "Waiting for more players",
+        "hud_queue_players": "PLAYERS",
+        "hud_time": "TIME LEFT",
+        "hud_round": "ROUND",
+        "round_of": "Round %d of %d"
+    }
+}

@@ -3,10 +3,42 @@ if not lib.ui.isSelected('modern') then
     return
 end
 
-local menu = require('addons.ui_native.client.menu')
-local sounds = require('addons.ui_native.client.sounds')
-local effects = require('addons.ui_native.client.effects')
-local hud = require('addons.ui_native.client.hud')
+local menu = require('addons.ui_modern.client.menu')
+local sounds = require('addons.ui_modern.client.sounds')
+local effects = require('addons.ui_modern.client.effects')
+
+local TEXT_CONTROLS <const> = {
+    CONTEXT = 38,
+    COVER = 44,
+    DETONATE = 47,
+    VEH_DUCK = 73,
+    VEH_HORN = 86,
+}
+
+---@param name string
+---@return string?
+local function keyLabel(name)
+    local control = TEXT_CONTROLS[name]
+    if not control then return nil end
+    local button = GetControlInstructionalButton(0, control, true)
+    local key = button and button:match('^t_+(.+)$')
+    if key then return '[' .. key .. ']' end
+    return nil
+end
+
+---@param text string
+---@return string
+local function withKeys(text)
+    return (text:gsub('~INPUT_([A-Z_]+)~', keyLabel))
+end
+
+---@param text string
+local function helpText(text)
+    BeginTextCommandDisplayHelp('STRING')
+    AddTextComponentSubstringPlayerName(withKeys(text))
+    EndTextCommandDisplayHelp(0, false, false, -1)
+end
+
 local ready = false
 ---@type table<string, table>
 local pending = {}
@@ -184,7 +216,7 @@ lib.ui.register({
         notice('midsized', title, text, duration, ('rgb(%d,%d,%d)'):format(r, g, b))
     end,
     instructional = instructional,
-    helpText = hud.helpText,
+    helpText = helpText,
     feed = function(text) send('feed', text) end,
     sound = sounds.play,
     timerWarning = sounds.timerWarning,
@@ -199,12 +231,13 @@ lib.ui.register({
         send('progress', active and duration and duration > 0 and { title = label, duration = duration } or false)
     end,
     countdown = countdown,
-    damageNumber = require('addons.ui_native.client.damage'),
+    damageNumber = require('addons.ui_modern.client.damage'),
 })
 
-require('addons.ui_native.client.game')
+require('addons.ui_modern.client.game')
 
 lib.onClient(lib.CLIENT_EVENT.KILL_CONFIRMED, function(payload)
+    sounds.play('kill')
     send('kill', { killer = GetPlayerName(lib.cache.playerId), victim = payload.victim })
 end)
 
