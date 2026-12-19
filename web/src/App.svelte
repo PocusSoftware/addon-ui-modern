@@ -3,7 +3,7 @@
   type Board = {title:string,rows:{serverId:number,name:string,text:string,level?:number}[],page:number,pages:number,total:number}
   type Bar = {role?:"time"|"round"|"team",title:string,value:string,color?:string}
   type Notice = {title:string,sub?:string,kind:string,duration:number,detail?:string,color?:string}
-  let menu = $state.raw<{title:string,rows:Row[],selected:number}|null>(null)
+  let menu = $state.raw<{title:string,rows:Row[],selected:number,offset?:number,total?:number}|null>(null)
   let board = $state.raw<{data:Board,me:number,countdown?:string}|null>(null)
   let rank = $state.raw<{level?:number,percent:number,xp?:number,nextXp?:number,money?:number}|null>(null)
   let bars = $state.raw<Bar[]>([])
@@ -18,10 +18,19 @@
   let teams = $derived(bars.filter(bar=>bar.role==='team'))
   let sides = $derived(teams.length===2 ? teams : [])
   let extra = $derived(bars.filter(bar=>bar!==clock && bar!==round && !sides.includes(bar)))
+  const feedTimers = new Map<number, number>()
   function append(entry:Omit<Entry,'id'>){
     const id=++serial
+    if(feed.length === 4){
+      const oldest = feed[0].id
+      clearTimeout(feedTimers.get(oldest))
+      feedTimers.delete(oldest)
+    }
     feed=[...feed.slice(-3),{id,...entry}]
-    window.setTimeout(()=>feed=feed.filter(item=>item.id!==id),3500)
+    feedTimers.set(id,window.setTimeout(()=>{
+      feedTimers.delete(id)
+      feed=feed.filter(item=>item.id!==id)
+    },3500))
   }
   let first = $derived(menu ? Math.max(0, Math.min(menu.selected-7,menu.rows.length-12)):0)
   const timers = new Map<string,number>()
@@ -47,9 +56,9 @@
 
 {#if menu}
   <section class="panel menu">
-    <header><i></i><strong>{clean(menu.title)}</strong><small>{menu.selected} / {menu.rows.length}</small></header>
+    <header><i></i><strong>{clean(menu.title)}</strong><small>{menu.selected} / {menu.total ?? menu.rows.length}</small></header>
     {#each menu.rows.slice(first,first+12) as row,j}
-      <div class:active={j+first+1===menu.selected} class="row">
+      <div class:active={j+(menu.offset ?? first)+1===menu.selected} class="row">
         <span>{clean(row.label)}</span>
         {#if row.adjust}<b>‹</b>{/if}
         {#if row.value}<em>{clean(row.value)}</em>{:else if !row.adjust}<b>›</b>{/if}

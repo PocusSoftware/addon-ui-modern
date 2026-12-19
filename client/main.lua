@@ -88,29 +88,40 @@ local function countdown(from, step, cancelled)
 end
 
 local lastPage, lastSelected, nextMenu = nil, 0, 0
-local lastMenu = ''
+local VISIBLE_ROWS <const> = 12
+---@type {title:string,total:integer,offset:integer,selected:integer,rows:{label:string,value?:string,adjust:boolean}[]}?
+local lastMenu
 ---@param options? MenuOptions
 ---@param selected? integer
 local function render(options, selected)
     if not options or not selected then
-        lastPage, lastMenu = nil, ''
+        lastPage, lastMenu = nil, nil
         send('menu', false)
         return
     end
     local now = GetGameTimer()
     if lastPage == options and lastSelected == selected and now < nextMenu then return end
     lastPage, lastSelected, nextMenu = options, selected, now + 80
-    ---@type {label:string,value?:string,adjust:boolean}[]
-    local rows = {}
-    for i, row in ipairs(options.rows) do
-        rows[i] = { label = row.label, value = row.value and row.value(), adjust = row.change ~= nil }
+    local total = #options.rows
+    local offset = math.max(0, math.min(selected - 7, total - VISIBLE_ROWS))
+    local state = lastMenu
+    local changed = not state or state.title ~= options.title or state.selected ~= selected or state.total ~= total
+    if not state or state.offset ~= offset or state.total ~= total then
+        state = { title = options.title, rows = {}, selected = selected, total = total, offset = offset }
+        lastMenu = state
     end
-    local state = { title = options.title, rows = rows, selected = selected }
-    local encoded = json.encode(state)
-    if encoded ~= lastMenu then
-        lastMenu = encoded
-        send('menu', state)
+    state.title, state.selected = options.title, selected
+    for i = 1, math.min(total, VISIBLE_ROWS) do
+        local row = options.rows[offset + i]
+        local value = row.value and row.value()
+        local adjust = row.change ~= nil
+        local old = state.rows[i]
+        if not old or old.label ~= row.label or old.value ~= value or old.adjust ~= adjust then
+            state.rows[i] = { label = row.label, value = value, adjust = adjust }
+            changed = true
+        end
     end
+    if changed then send('menu', state) end
 end
 
 menu.setRenderer(render)
@@ -161,7 +172,10 @@ end
 local function timerBar(index, title, value, rgb)
     seen[index] = GetFrameCount()
     local old = bars[index]
-    if old and old.title == title and old.value == value and old.rgb == rgb then return end
+    if old and old.title == title and old.value == value then
+        local prev = old.rgb
+        if prev == rgb or (prev and rgb and prev[1] == rgb[1] and prev[2] == rgb[2] and prev[3] == rgb[3]) then return end
+    end
     ---@type string?
     local role
     if title == lib.locale('ui.hud_time') then
@@ -171,30 +185,45 @@ local function timerBar(index, title, value, rgb)
     elseif rgb and value:match('^%d+/?%d*$') then
         role = 'team'
     end
-    bars[index] = { title = title, value = value, rgb = rgb, role = role, color = rgb and ('rgb(%d,%d,%d)'):format(rgb[1], rgb[2], rgb[3]) }
+    bars[index] = { title = title, value = value, rgb = rgb and { rgb[1], rgb[2], rgb[3] }, role = role, color = rgb and ('rgb(%d,%d,%d)'):format(rgb[1], rgb[2], rgb[3]) }
     dirty = true
     watch()
 end
 
-local lastKeys = ''
+---@type {label:string,value:string}[]
+local lastKeys = {}
+---@type integer[]
+local controls = {}
 ---@param buttons InstructionalButton[]
 local function instructional(buttons)
     hintFrame = GetFrameCount()
     local now = GetGameTimer()
-    if hints == buttons and now < hintRefresh then return end
-    local fresh = not hints
+    local changed = not hints or #buttons ~= #lastKeys
+    if not changed and now < hintRefresh then
+        local same = true
+        for i, button in ipairs(buttons) do
+            if controls[i] ~= button.control or lastKeys[i].label ~= button.label then
+                same = false
+                break
+            end
+        end
+        if same then return end
+    end
     hints, hintRefresh = buttons, now + 500
-    ---@type {label:string,value:string}[]
-    local keys = {}
+    for i = #lastKeys, #buttons + 1, -1 do
+        lastKeys[i], controls[i] = nil, nil
+    end
     for i, button in ipairs(buttons) do
         local key = GetControlInstructionalButton(2, button.control, true) or '?'
-        keys[i] = { label = button.label, value = key:gsub('^t_+', '') }
+        local value = key:gsub('^t_+', '')
+        controls[i] = button.control
+        local old = lastKeys[i]
+        if not old or old.label ~= button.label or old.value ~= value then
+            lastKeys[i] = { label = button.label, value = value }
+            changed = true
+        end
     end
-    local encoded = json.encode(keys)
-    if fresh or lastKeys ~= encoded then
-        lastKeys = encoded
-        send('keys', keys)
-    end
+    if changed then send('keys', lastKeys) end
     watch()
 end
 

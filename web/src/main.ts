@@ -1,11 +1,26 @@
-import { mount } from "svelte";
-import App from "./App.svelte";
-import "./style.css";
+declare const __PREVIEW__: boolean;
+type Packet = { action: string; data: unknown };
+let receive: ((packet: Packet) => void) | undefined;
+let queue: Packet[] | undefined;
 
 const host = (window as Window & { GetParentResourceName?: () => string }).GetParentResourceName;
-const app = mount(App, { target: document.body });
-window.addEventListener("message", (e) => {
-  if (e.data?.pocus === "modern") app.receive(e.data);
+window.addEventListener("message", ({ data }) => {
+  if (data?.pocus !== "modern") return;
+  if (receive) return receive(data);
+  if (queue) {
+    queue.push(data);
+    return;
+  }
+  if (!data.data || (Array.isArray(data.data) && !data.data.length)) return;
+  queue = [data];
+  import("./hud").then((hud) => {
+    receive = hud.receive;
+    queue?.forEach(receive);
+    queue = undefined;
+  }).catch((error) => {
+    queue = undefined;
+    console.error("Could not load Pocus HUD", error);
+  });
 });
 if (host) {
   const ready = (tries: number): void => {
@@ -18,6 +33,9 @@ if (host) {
     });
   };
   ready(10);
-} else {
-  import("./preview").then(({ preview }) => preview(app.receive));
+} else if (__PREVIEW__) {
+  Promise.all([import("./hud"), import("./preview")]).then(([hud, demo]) => {
+    receive = hud.receive;
+    demo.preview(receive);
+  });
 }
