@@ -186,6 +186,47 @@ local seen = {}
 local hints, hintFrame, hintRefresh = nil, -2, 0
 local dirty, watching = false, false
 
+local starting = lib.locale('ui.hud_starting')
+---@type string?
+local lobbyTime
+local lobbyGeneration = 0
+
+local function sendBars()
+    ---@type table[]
+    local list = {}
+    ---@type integer[]
+    local order = {}
+    for index in pairs(bars) do order[#order + 1] = index end
+    table.sort(order)
+    for i = #order, 1, -1 do list[#list + 1] = bars[order[i]] end
+    if lobbyTime then list[#list + 1] = { title = starting, value = lobbyTime } end
+    send('bars', list)
+    dirty = false
+end
+
+lib.onClient(lib.CLIENT_EVENT.GAME_LOBBY, function(payload)
+    lobbyGeneration = lobbyGeneration + 1
+    if not payload.timeLeft then
+        if lobbyTime then
+            lobbyTime = nil
+            sendBars()
+        end
+        return
+    end
+
+    local generation = lobbyGeneration
+    local deadline = GetGameTimer() + payload.timeLeft
+    local function updateLobby()
+        if generation ~= lobbyGeneration then return end
+        local left = deadline - GetGameTimer()
+        lobbyTime = core.hud.formatTime(left)
+        sendBars()
+        sounds.timerWarning('lobby', left)
+        if left > 0 then SetTimeout((left - 1) % 1000 + 1, updateLobby) end
+    end
+    updateLobby()
+end)
+
 local function watch()
     if watching then return end
     watching = true
@@ -202,17 +243,7 @@ local function watch()
                     seen[index], bars[index], dirty = nil, nil, true
                 end
             end
-            if dirty then
-                ---@type table[]
-                local list = {}
-                ---@type integer[]
-                local order = {}
-                for index in pairs(bars) do order[#order + 1] = index end
-                table.sort(order)
-                for i = #order, 1, -1 do list[#list + 1] = bars[order[i]] end
-                send('bars', list)
-                dirty = false
-            end
+            if dirty then sendBars() end
         until not hints and not next(bars)
         watching = false
     end)

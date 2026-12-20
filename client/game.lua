@@ -7,34 +7,9 @@ local WASTED_DURATION <const> = 3000
 local WASTED_EFFECT <const> = 'DeathFailMPIn'
 local TEAM_DURATION <const> = 3000
 local TEXTS <const> = {
-    starting = lib.locale('ui.hud_starting'),
     time = lib.locale('ui.hud_time'),
     round = lib.locale('ui.hud_round'),
 }
-
----@type number?
-local lobbyEndsAt
-
----@type TickTask?
-local lobbyTask
-
----@param now integer
----@return false?
-local function drawLobby(now)
-    if not lobbyEndsAt then return false end
-
-    local left = lobbyEndsAt - now
-    hud.timerBar(1, TEXTS.starting, shared.formatTime(left))
-    sounds.timerWarning('lobby', left)
-end
-
-lib.onClient(lib.CLIENT_EVENT.GAME_LOBBY, function(payload)
-    lobbyEndsAt = payload.timeLeft and GetGameTimer() + payload.timeLeft or nil
-
-    if lobbyEndsAt and not (lobbyTask and not lobbyTask.stopped) then
-        lobbyTask = lib.tick.add(drawLobby)
-    end
-end)
 
 ---@type ClientPayload.GameQueue?
 local queue
